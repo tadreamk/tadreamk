@@ -1,0 +1,207 @@
+name: Branch-Specific Package Publishing
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - dev
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.8', '3.9', '3.10', '3.11', '3.12']
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e .[dev]
+
+    - name: Run tests
+      run: |
+        pytest tests/ -v
+
+    - name: Run linting
+      run: |
+        flake8 tadreamk tests
+        pylint tadreamk
+
+  publish-production:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Configure for Production
+      run: |
+        echo "🚀 Configuring for PRODUCTION environment"
+
+        # Set production configuration in config.py
+        sed -i 's|base_url: str = ".*"|base_url: str = "https://api.tadreamk.com"|' tadreamk/config.py
+
+        # Update package metadata for production
+        sed -i 's|name = ".*"|name = "tadreamk"|' pyproject.toml
+        sed -i 's|description = ".*"|description = "Python SDK for TadReamk API services"|' pyproject.toml
+
+        # Verify changes
+        echo "📋 Configuration updated:"
+        grep 'base_url:' tadreamk/config.py
+        grep 'name =' pyproject.toml
+
+    - name: Install build dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install build twine
+
+    - name: Build package
+      run: |
+        python -m build
+
+        # Show package info
+        echo "📦 Built packages:"
+        ls -la dist/
+
+    - name: Publish to PyPI (Production)
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN_PROD }}
+      run: |
+        echo "🚀 Publishing PRODUCTION package to PyPI as 'tadreamk'"
+        twine upload dist/*
+
+  publish-development:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/dev' && github.event_name == 'push'
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Configure for Development
+      run: |
+        echo "🔧 Configuring for DEVELOPMENT environment"
+
+        # Set development configuration in config.py
+        sed -i 's|base_url: str = ".*"|base_url: str = "http://192.168.1.100:8080"|' tadreamk/config.py
+
+        # Update package metadata for development
+        sed -i 's|name = ".*"|name = "tadreamk-dev"|' pyproject.toml
+        sed -i 's|description = ".*"|description = "Python SDK for TadReamk API services (Development)"|' pyproject.toml
+
+        # Update version for development (add dev suffix)
+        current_version=$(grep 'version =' pyproject.toml | cut -d'"' -f2)
+        dev_version="${current_version}.dev$(date +%Y%m%d%H%M%S)"
+        sed -i "s|version = \".*\"|version = \"${dev_version}\"|" pyproject.toml
+
+        # Verify changes
+        echo "📋 Configuration updated:"
+        grep 'base_url:' tadreamk/config.py
+        grep 'name =' pyproject.toml
+        grep 'version =' pyproject.toml
+
+    - name: Install build dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install build twine
+
+    - name: Build package
+      run: |
+        python -m build
+
+        # Show package info
+        echo "📦 Built packages:"
+        ls -la dist/
+
+    - name: Publish to PyPI (Development)
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN_DEV }}
+      run: |
+        echo "🔧 Publishing DEVELOPMENT package to PyPI as 'tadreamk-dev'"
+        twine upload dist/*
+
+  publish-tag:
+    needs: test
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Configure for Release
+      run: |
+        echo "🏷️ Configuring for RELEASE"
+
+        # Extract version from tag
+        VERSION=${GITHUB_REF#refs/tags/v}
+        echo "Release version: $VERSION"
+
+        # Set production configuration
+        sed -i 's|base_url: str = ".*"|base_url: str = "https://api.tadreamk.com"|' tadreamk/config.py
+
+        # Update version in pyproject.toml
+        sed -i "s|version = \".*\"|version = \"${VERSION}\"|" pyproject.toml
+
+        # Verify changes
+        echo "📋 Configuration updated:"
+        grep 'base_url:' tadreamk/config.py
+        grep 'version =' pyproject.toml
+
+    - name: Install build dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install build twine
+
+    - name: Build package
+      run: |
+        python -m build
+
+    - name: Publish to PyPI (Release)
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN_PROD }}
+      run: |
+        echo "🏷️ Publishing RELEASE package to PyPI"
+        twine upload dist/*
+
+    - name: Create GitHub Release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ github.ref }}
+        release_name: Release ${{ github.ref }}
+        draft: false
+        prerelease: false

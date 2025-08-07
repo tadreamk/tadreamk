@@ -1,6 +1,12 @@
-# code quality
+# Core dependencies
+requests>=2.28.0
+pydantic>=2.0.0
+typing-extensions>=4.0.0
+python-dotenv>=1.0.0
+
+# Development dependencies (for contributors)
 pre-commit
-pytest
-black
+pytest>=7.0.0
+black>=23.0.0
 flake8
 pylint
