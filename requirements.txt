@@ -1,0 +1,6 @@
+# code quality
+pre-commit
+pytest
+black
+flake8
+pylint

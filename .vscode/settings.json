@@ -1,0 +1,28 @@
+{
+    // Set Jupyter notebook root to project folder
+    "jupyter.notebookFileRoot": "${workspaceFolder}",
+    // Use the project's virtual environment Python interpreter
+    "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+    // Editor settings for consistent formatting
+    "files.trimTrailingWhitespace": false,
+    "editor.formatOnSave": true,
+    "editor.rulers": [
+        {
+            "color": "lightblue",
+            "column": 79
+        }, // PEP8 line length
+        {
+            "color": "lightgreen",
+            "column": 99
+        }
+    ],
+    // Linting: Pylint and Flake8 with custom rules
+    "pylint.args": [
+        "--disable=trailing-whitespace,C0303"
+    ],
+    "flake8.args": [
+        "--ignore=E123,E126,E127,E128,E211,E226,W291,W293,W503,W504"
+    ],
+    // Optional: Use Black for auto-formatting
+    "python.formatting.provider": "black"
+}
